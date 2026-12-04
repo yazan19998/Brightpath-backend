@@ -24,6 +24,25 @@ app.get('/', (req, res) => {
   res.send('BrightPath Academy API is running!')
 })
 
+
+app.get('/lessons', async (req, res) => {
+  try {
+    const lessons = await app.locals.db
+      .collection('lesson')
+      .find({})
+      .toArray()
+
+    res.json(lessons)
+  } catch (error) {
+    console.error('Error loading lessons:', error.message)
+
+    res.status(500).json({
+      message: 'Failed to load lessons'
+    })
+  }
+})
+
+
 // Connect to MongoDB before starting the server
 async function startServer() {
   if (!uri) {
@@ -42,7 +61,7 @@ async function startServer() {
     console.log('Connected successfully to MongoDB')
 
     // Select our database
-    const db = client.db('brightpath')
+    const db = client.db('Brightpath')
 
     // We'll use this for our lesson API next
     app.locals.db = db

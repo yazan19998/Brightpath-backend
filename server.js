@@ -2,16 +2,92 @@
 require('dotenv').config()
 
 const express = require('express')
-const { MongoClient } = require('mongodb')
+const { MongoClient, ObjectId } = require('mongodb')
 
 const app = express()
 const PORT = process.env.PORT || 3000
 
+// Allow JSON requests
+app.use(express.json())
+
+ // PUT - Update a lesson
+app.put('/lessons/:id', async (req, res) => {
+  try {
+    const lessonId = req.params.id
+
+    // Check the MongoDB ID
+    if (!/^[a-f0-9]{24}$/i.test(lessonId)) {
+      return res.status(400).json({
+        message: 'Invalid lesson ID'
+      })
+    }
+
+    // Only allow these lesson fields to be updated
+    const allowedFields = [
+      'topic', 'location', 'price', 'space', 'icon'
+    ]
+
+    const updates = req.body
+
+    if (
+      !updates ||
+      typeof updates !== 'object' ||
+      Array.isArray(updates) ||
+      Object.keys(updates).length === 0 ||
+      Object.keys(updates).some(
+        field => !allowedFields.includes(field)
+      )
+    ) {
+      return res.status(400).json({
+        message: 'Invalid lesson update'
+      })
+    }
+
+    // Check numerical values
+    if (
+      ('space' in updates &&
+        (!Number.isInteger(updates.space) || updates.space < 0)) ||
+      ('price' in updates &&
+        (typeof updates.price !== 'number' ||
+         !Number.isFinite(updates.price) ||
+         updates.price < 0))
+    ) {
+      return res.status(400).json({
+        message: 'Invalid price or space value'
+      })
+    }
+
+    // Update the lesson in MongoDB
+    const result = await app.locals.db
+      .collection('lesson')
+      .updateOne(
+        { _id: new ObjectId(lessonId) },
+        { $set: updates }
+      )
+
+    if (result.matchedCount === 0) {
+      return res.status(404).json({
+        message: 'Lesson not found'
+      })
+    }
+
+    res.json({
+      message: 'Lesson updated successfully',
+      modifiedCount: result.modifiedCount
+    })
+
+  } catch (error) {
+    console.error('Error updating lesson:', error.message)
+
+    res.status(500).json({
+      message: 'Failed to update lesson'
+    })
+  }
+})
+
 // Read our MongoDB connection string
 const uri = process.env.MONGODB_URI
 
-// Allow JSON requests
-app.use(express.json())
 
 // Logger middleware
 app.use((req, res, next) => {
@@ -160,6 +236,82 @@ app.post('/orders', async (req, res) => {
 
     res.status(500).json({
       message: 'Failed to save order'
+    })
+  }
+})
+
+
+ // PUT - Update a lesson in MongoDB
+app.put('/lessons/:id', async (req, res) => {
+  try {
+    const lessonId = req.params.id
+
+    // Check the MongoDB document ID
+    if (!/^[a-f0-9]{24}$/i.test(lessonId)) {
+      return res.status(400).json({
+        message: 'Invalid lesson ID'
+      })
+    }
+
+    const updates = req.body
+
+    // Only allow lesson fields
+    const allowedFields = [
+      'topic', 'location', 'price', 'space', 'icon'
+    ]
+
+    if (
+      !updates ||
+      typeof updates !== 'object' ||
+      Array.isArray(updates) ||
+      Object.keys(updates).length === 0 ||
+      Object.keys(updates).some(
+        field => !allowedFields.includes(field)
+      )
+    ) {
+      return res.status(400).json({
+        message: 'Invalid lesson update'
+      })
+    }
+
+    // Check price and space values
+    if (
+      ('space' in updates &&
+        (!Number.isInteger(updates.space) || updates.space < 0)) ||
+      ('price' in updates &&
+        (typeof updates.price !== 'number' ||
+         !Number.isFinite(updates.price) ||
+         updates.price < 0))
+    ) {
+      return res.status(400).json({
+        message: 'Invalid price or space'
+      })
+    }
+
+    // Update the matching lesson
+    const result = await app.locals.db
+      .collection('lesson')
+      .updateOne(
+        { _id: new ObjectId(lessonId) },
+        { $set: updates }
+      )
+
+    if (result.matchedCount === 0) {
+      return res.status(404).json({
+        message: 'Lesson not found'
+      })
+    }
+
+    res.json({
+      message: 'Lesson updated successfully',
+      modifiedCount: result.modifiedCount
+    })
+
+  } catch (error) {
+    console.error('Error updating lesson:', error.message)
+
+    res.status(500).json({
+      message: 'Failed to update lesson'
     })
   }
 })

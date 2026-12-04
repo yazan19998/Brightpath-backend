@@ -43,6 +43,59 @@ app.get('/lessons', async (req, res) => {
 })
 
 
+ // Save a new customer order
+app.post('/orders', async (req, res) => {
+  try {
+    const { name, phone, lessonIDs, numberOfSpaces } = req.body
+
+    // Check that the required information is valid
+    if (
+      typeof name !== 'string' ||
+      !/^[A-Za-z ]+$/.test(name.trim()) ||
+      typeof phone !== 'string' ||
+      !/^[0-9]+$/.test(phone) ||
+      !Array.isArray(lessonIDs) ||
+      lessonIDs.length === 0 ||
+      !lessonIDs.every(id => typeof id === 'string') ||
+      !Number.isInteger(numberOfSpaces) ||
+      numberOfSpaces !== lessonIDs.length
+    ) {
+      return res.status(400).json({
+        message: 'Invalid order details'
+      })
+    }
+
+    // Create the order document
+    const order = {
+      ...req.body,
+      name: name.trim(),
+      phone,
+      lessonIDs,
+      numberOfSpaces,
+      createdAt: new Date()
+    }
+
+    // Save the order to MongoDB
+    const result = await app.locals.db
+      .collection('order')
+      .insertOne(order)
+
+    res.status(201).json({
+      message: 'Order saved successfully',
+      insertedId: result.insertedId
+    })
+
+  } catch (error) {
+    console.error('Error saving order:', error.message)
+
+    res.status(500).json({
+      message: 'Failed to save order'
+    })
+  }
+})
+
+
+
 // Connect to MongoDB before starting the server
 async function startServer() {
   if (!uri) {

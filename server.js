@@ -7,99 +7,63 @@ const { MongoClient, ObjectId } = require('mongodb')
 const app = express()
 const PORT = process.env.PORT || 3000
 
-// Allow JSON requests
-app.use(express.json())
+// --------------------------------------------------
+// 1. CORS - Allow our Vue website to connect
+// --------------------------------------------------
 
- // PUT - Update a lesson
-app.put('/lessons/:id', async (req, res) => {
-  try {
-    const lessonId = req.params.id
+const allowedOrigins = [
+  'http://localhost:5173',
+  'http://localhost:5174',
+  'http://127.0.0.1:5173',
+  'http://127.0.0.1:5174'
+]
 
-    // Check the MongoDB ID
-    if (!/^[a-f0-9]{24}$/i.test(lessonId)) {
-      return res.status(400).json({
-        message: 'Invalid lesson ID'
-      })
-    }
+app.use((req, res, next) => {
+  const origin = req.headers.origin
 
-    // Only allow these lesson fields to be updated
-    const allowedFields = [
-      'topic', 'location', 'price', 'space', 'icon'
-    ]
-
-    const updates = req.body
-
-    if (
-      !updates ||
-      typeof updates !== 'object' ||
-      Array.isArray(updates) ||
-      Object.keys(updates).length === 0 ||
-      Object.keys(updates).some(
-        field => !allowedFields.includes(field)
-      )
-    ) {
-      return res.status(400).json({
-        message: 'Invalid lesson update'
-      })
-    }
-
-    // Check numerical values
-    if (
-      ('space' in updates &&
-        (!Number.isInteger(updates.space) || updates.space < 0)) ||
-      ('price' in updates &&
-        (typeof updates.price !== 'number' ||
-         !Number.isFinite(updates.price) ||
-         updates.price < 0))
-    ) {
-      return res.status(400).json({
-        message: 'Invalid price or space value'
-      })
-    }
-
-    // Update the lesson in MongoDB
-    const result = await app.locals.db
-      .collection('lesson')
-      .updateOne(
-        { _id: new ObjectId(lessonId) },
-        { $set: updates }
-      )
-
-    if (result.matchedCount === 0) {
-      return res.status(404).json({
-        message: 'Lesson not found'
-      })
-    }
-
-    res.json({
-      message: 'Lesson updated successfully',
-      modifiedCount: result.modifiedCount
-    })
-
-  } catch (error) {
-    console.error('Error updating lesson:', error.message)
-
-    res.status(500).json({
-      message: 'Failed to update lesson'
-    })
+  if (allowedOrigins.includes(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin)
+    res.setHeader('Vary', 'Origin')
+    res.setHeader(
+      'Access-Control-Allow-Methods',
+      'GET, POST, PUT, OPTIONS'
+    )
+    res.setHeader(
+      'Access-Control-Allow-Headers',
+      'Content-Type'
+    )
   }
+
+  if (req.method === 'OPTIONS') {
+    return res.sendStatus(204)
+  }
+
+  next()
 })
 
-// Read our MongoDB connection string
-const uri = process.env.MONGODB_URI
+// Allow Express to read JSON request bodies
+app.use(express.json())
 
+// --------------------------------------------------
+// 2. Logger middleware
+// --------------------------------------------------
 
-// Logger middleware
 app.use((req, res, next) => {
   console.log(req.method, req.url)
   next()
 })
 
-// Test API route
+// --------------------------------------------------
+// 3. Home route - Test the API
+// --------------------------------------------------
+
 app.get('/', (req, res) => {
   res.send('BrightPath Academy API is running!')
 })
 
+// --------------------------------------------------
+// 4. GET - Retrieve all lessons
+// --------------------------------------------------
 
 app.get('/lessons', async (req, res) => {
   try {
@@ -109,6 +73,7 @@ app.get('/lessons', async (req, res) => {
       .toArray()
 
     res.json(lessons)
+
   } catch (error) {
     console.error('Error loading lessons:', error.message)
 
@@ -118,130 +83,138 @@ app.get('/lessons', async (req, res) => {
   }
 })
 
+// --------------------------------------------------
+// 5. POST - Save booking and update lesson spaces
+// --------------------------------------------------
 
- // POST - Save a customer booking
 app.post('/orders', async (req, res) => {
+  const {
+    name,
+    phone,
+    email,
+    address,
+    city,
+    postcode,
+    country,
+    studentName,
+    lessonIDs,
+    numberOfSpaces
+  } = req.body
+
+  // Validate customer information
+  if (
+    typeof name !== 'string' ||
+    !/^[A-Za-z ]+$/.test(name.trim()) ||
+    typeof phone !== 'string' ||
+    !/^[0-9]+$/.test(phone.trim())
+  ) {
+    return res.status(400).json({
+      message: 'Invalid customer information'
+    })
+  }
+
+  // Validate selected lessons
+  if (
+    !Array.isArray(lessonIDs) ||
+    lessonIDs.length === 0 ||
+    !lessonIDs.every(id =>
+      typeof id === 'string' &&
+      /^[a-f0-9]{24}$/i.test(id)
+    ) ||
+    !Number.isInteger(numberOfSpaces) ||
+    numberOfSpaces !== lessonIDs.length
+  ) {
+    return res.status(400).json({
+      message: 'Invalid lesson information'
+    })
+  }
+
+  const db = app.locals.db
+  const client = app.locals.client
+
+  // Start a MongoDB session
+  const session = client.startSession()
+
   try {
-    const {
-      name,
-      phone,
-      email,
-      address,
-      city,
-      postcode,
-      country,
-      studentName,
-      lessonIDs,
-      numberOfSpaces
-    } = req.body
+    // Transaction: update spaces and save the order together
+    const insertedId = await session.withTransaction(
+      async () => {
 
-    // Validate the required information
-    if (
-      typeof name !== 'string' ||
-      !/^[A-Za-z ]+$/.test(name.trim()) ||
-      typeof phone !== 'string' ||
-      !/^[0-9]+$/.test(phone) ||
-      !Array.isArray(lessonIDs) ||
-      lessonIDs.length === 0 ||
-      !lessonIDs.every(id => typeof id === 'string' && /^[a-f0-9]{24}$/i.test(id)) ||
-      !Number.isInteger(numberOfSpaces) ||
-      numberOfSpaces !== lessonIDs.length
-    ) {
-      return res.status(400).json({
-        message: 'Invalid booking information'
-      })
-    }
+        // Reduce available spaces for each selected lesson
+        for (const lessonId of lessonIDs) {
+          const result = await db
+            .collection('lesson')
+            .updateOne(
+              {
+                _id: new ObjectId(lessonId),
+                space: { $gt: 0 }
+              },
+              {
+                $inc: { space: -1 }
+              },
+              { session }
+            )
 
-    // Create the order document
-    const order = {
-      name: name.trim(),
-      phone,
-      email,
-      address,
-      city,
-      postcode,
-      country,
-      studentName,
-      lessonIDs,
-      numberOfSpaces,
-      createdAt: new Date()
-    }
+          // Stop the booking if a lesson is full
+          if (result.modifiedCount !== 1) {
+            throw new Error('LESSON_UNAVAILABLE')
+          }
+        }
 
-    // Save to MongoDB
-    const result = await app.locals.db
-      .collection('order')
-      .insertOne(order)
+        // Create the customer order document
+        const order = {
+          name: name.trim(),
+          phone: phone.trim(),
+          email,
+          address,
+          city,
+          postcode,
+          country,
+          studentName,
+          lessonIDs,
+          numberOfSpaces,
+          createdAt: new Date()
+        }
 
-    // Return confirmation
+        // Save the order to MongoDB
+        const result = await db
+          .collection('order')
+          .insertOne(order, { session })
+
+        return result.insertedId
+      }
+    )
+
+    // Booking completed successfully
     res.status(201).json({
-      message: 'Order saved successfully',
-      insertedId: result.insertedId
+      message: 'Booking confirmed successfully',
+      insertedId
     })
 
   } catch (error) {
-    console.error('Error saving order:', error.message)
+    console.error('Error saving booking:', error.message)
 
-    res.status(500).json({
-      message: 'Failed to save order'
-    })
-  }
-})
-
-
-
- // Save a new customer order
-app.post('/orders', async (req, res) => {
-  try {
-    const { name, phone, lessonIDs, numberOfSpaces } = req.body
-
-    // Check that the required information is valid
-    if (
-      typeof name !== 'string' ||
-      !/^[A-Za-z ]+$/.test(name.trim()) ||
-      typeof phone !== 'string' ||
-      !/^[0-9]+$/.test(phone) ||
-      !Array.isArray(lessonIDs) ||
-      lessonIDs.length === 0 ||
-      !lessonIDs.every(id => typeof id === 'string') ||
-      !Number.isInteger(numberOfSpaces) ||
-      numberOfSpaces !== lessonIDs.length
-    ) {
-      return res.status(400).json({
-        message: 'Invalid order details'
+    // Lesson has no available spaces
+    if (error.message === 'LESSON_UNAVAILABLE') {
+      return res.status(409).json({
+        message: 'One or more lessons are fully booked'
       })
     }
 
-    // Create the order document
-    const order = {
-      ...req.body,
-      name: name.trim(),
-      phone,
-      lessonIDs,
-      numberOfSpaces,
-      createdAt: new Date()
-    }
-
-    // Save the order to MongoDB
-    const result = await app.locals.db
-      .collection('order')
-      .insertOne(order)
-
-    res.status(201).json({
-      message: 'Order saved successfully',
-      insertedId: result.insertedId
-    })
-
-  } catch (error) {
-    console.error('Error saving order:', error.message)
-
+    // Other database errors
     res.status(500).json({
-      message: 'Failed to save order'
+      message: 'Failed to save booking'
     })
+
+  } finally {
+    await session.endSession()
   }
 })
 
+// --------------------------------------------------
+// 6. PUT - Update lesson information
+// --------------------------------------------------
 
- // PUT - Update a lesson in MongoDB
 app.put('/lessons/:id', async (req, res) => {
   try {
     const lessonId = req.params.id
@@ -253,13 +226,18 @@ app.put('/lessons/:id', async (req, res) => {
       })
     }
 
-    const updates = req.body
-
-    // Only allow lesson fields
+    // Fields that are allowed to be updated
     const allowedFields = [
-      'topic', 'location', 'price', 'space', 'icon'
+      'topic',
+      'location',
+      'price',
+      'space',
+      'icon'
     ]
 
+    const updates = req.body
+
+    // Check the update information
     if (
       !updates ||
       typeof updates !== 'object' ||
@@ -274,28 +252,34 @@ app.put('/lessons/:id', async (req, res) => {
       })
     }
 
-    // Check price and space values
+    // Validate price and space
     if (
       ('space' in updates &&
-        (!Number.isInteger(updates.space) || updates.space < 0)) ||
+        (!Number.isInteger(updates.space) ||
+         updates.space < 0)) ||
       ('price' in updates &&
         (typeof updates.price !== 'number' ||
          !Number.isFinite(updates.price) ||
          updates.price < 0))
     ) {
       return res.status(400).json({
-        message: 'Invalid price or space'
+        message: 'Invalid price or space value'
       })
     }
 
-    // Update the matching lesson
+    // Update the selected lesson in MongoDB
     const result = await app.locals.db
       .collection('lesson')
       .updateOne(
-        { _id: new ObjectId(lessonId) },
-        { $set: updates }
+        {
+          _id: new ObjectId(lessonId)
+        },
+        {
+          $set: updates
+        }
       )
 
+    // Check whether the lesson exists
     if (result.matchedCount === 0) {
       return res.status(404).json({
         message: 'Lesson not found'
@@ -316,9 +300,12 @@ app.put('/lessons/:id', async (req, res) => {
   }
 })
 
+// --------------------------------------------------
+// 7. Connect to MongoDB and start the server
+// --------------------------------------------------
 
+const uri = process.env.MONGODB_URI
 
-// Connect to MongoDB before starting the server
 async function startServer() {
   if (!uri) {
     console.error('MONGODB_URI is missing from .env')
@@ -330,25 +317,34 @@ async function startServer() {
   })
 
   try {
+    // Connect to MongoDB Atlas
     await client.connect()
+
+    // Test the connection
     await client.db('admin').command({ ping: 1 })
 
     console.log('Connected successfully to MongoDB')
 
-    // Select our database
+    // Select the Brightpath database
     const db = client.db('Brightpath')
 
-    // We'll use this for our lesson API next
+    // Make the database available to our routes
     app.locals.db = db
 
+    // Make the MongoDB client available for transactions
+    app.locals.client = client
+
+    // Start Express
     app.listen(PORT, () => {
       console.log(`Server running on port ${PORT}`)
     })
 
   } catch (error) {
     console.error('MongoDB connection failed:', error.message)
+
     await client.close()
   }
 }
 
+// Start the application
 startServer()

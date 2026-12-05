@@ -9,7 +9,7 @@ const app = express()
 const PORT = process.env.PORT || 3000
 
 // --------------------------------------------------
-// 1. CORS - Allow our Vue website to connect
+//  Allow our Vue website to connect
 // --------------------------------------------------
 
 
@@ -64,26 +64,25 @@ app.use(
 )
 
 
-// --------------------------------------------------
+
 // 2. Logger middleware
-// --------------------------------------------------
+
 
 app.use((req, res, next) => {
   console.log(req.method, req.url)
   next()
 })
 
-// --------------------------------------------------
 // 3. Home route - Test the API
-// --------------------------------------------------
+
 
 app.get('/', (req, res) => {
   res.send('BrightPath Academy API is running!')
 })
 
-// --------------------------------------------------
+
 // 4. GET - Retrieve all lessons
-// --------------------------------------------------
+
 
 app.get('/lessons', async (req, res) => {
   try {
@@ -103,9 +102,9 @@ app.get('/lessons', async (req, res) => {
   }
 })
 
-// --------------------------------------------------
+
 // 5. POST - Save booking and update lesson spaces
-// --------------------------------------------------
+
 
 app.post('/orders', async (req, res) => {
   const {
@@ -231,9 +230,9 @@ app.post('/orders', async (req, res) => {
   }
 })
 
-// --------------------------------------------------
+
 // 6. PUT - Update lesson information
-// --------------------------------------------------
+
 
 app.put('/lessons/:id', async (req, res) => {
   try {
@@ -320,9 +319,8 @@ app.put('/lessons/:id', async (req, res) => {
   }
 })
 
-// --------------------------------------------------
 // 7. Connect to MongoDB and start the server
-// --------------------------------------------------
+
 
 const uri = process.env.MONGODB_URI
 

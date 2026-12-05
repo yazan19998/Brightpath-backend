@@ -11,12 +11,15 @@ const PORT = process.env.PORT || 3000
 // 1. CORS - Allow our Vue website to connect
 // --------------------------------------------------
 
+
 const allowedOrigins = [
   'http://localhost:5173',
   'http://localhost:5174',
   'http://127.0.0.1:5173',
-  'http://127.0.0.1:5174'
+  'http://127.0.0.1:5174',
+  'https://yazan19998.github.io'
 ]
+
 
 app.use((req, res, next) => {
   const origin = req.headers.origin

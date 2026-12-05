@@ -51,6 +51,11 @@ app.use((req, res, next) => {
 // Allow Express to read JSON request bodies
 app.use(express.json())
 
+app.use(
+  '/images',
+  express.static(path.join(__dirname, 'public', 'images'))
+)
+
 
 // Allow browsers to access lesson images
 app.use(

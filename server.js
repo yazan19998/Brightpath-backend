@@ -2,6 +2,7 @@
 require('dotenv').config()
 
 const express = require('express')
+const path = require('path')
 const { MongoClient, ObjectId } = require('mongodb')
 
 const app = express()
@@ -49,6 +50,14 @@ app.use((req, res, next) => {
 
 // Allow Express to read JSON request bodies
 app.use(express.json())
+
+
+// Allow browsers to access lesson images
+app.use(
+  '/images',
+  express.static(path.join(__dirname, 'public', 'images'))
+)
+
 
 // --------------------------------------------------
 // 2. Logger middleware
